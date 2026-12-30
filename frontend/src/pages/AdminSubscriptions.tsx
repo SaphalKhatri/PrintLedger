@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { api } from "../api";
+import { API_URL, api } from "../api";
 import type { AdminUserSubscriptionRow, SubscriptionStatus } from "../types";
 
 export function AdminSubscriptions() {
@@ -9,6 +9,14 @@ export function AdminSubscriptions() {
   const [pagesInput, setPagesInput] = useState("250");
   const [remarks, setRemarks] = useState("");
   const [historyUser, setHistoryUser] = useState<{ name: string; data: SubscriptionStatus } | null>(null);
+
+  // Payment QR Settings
+  const [hasQr, setHasQr] = useState(false);
+  const [qrPreviewUrl, setQrPreviewUrl] = useState<string | null>(null);
+  const [paymentNote, setPaymentNote] = useState("");
+  const [qrFile, setQrFile] = useState<File | null>(null);
+  const [savingQr, setSavingQr] = useState(false);
+
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -20,9 +28,52 @@ export function AdminSubscriptions() {
       .catch((e) => setError(e.message));
   };
 
+  const loadPaymentSettings = () => {
+    api<{ has_qr: boolean; payment_note: string }>("/admin/payment-settings")
+      .then((res) => {
+        setHasQr(res.has_qr);
+        setPaymentNote(res.payment_note);
+        if (res.has_qr) {
+          fetch(`${API_URL}/api/subscriptions/payment-qr`, { credentials: "include" })
+            .then((r) => (r.ok ? r.blob() : null))
+            .then((blob) => {
+              if (blob) setQrPreviewUrl(URL.createObjectURL(blob));
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     loadRows();
+    loadPaymentSettings();
   }, []);
+
+  const handleSaveQr = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMsg("");
+    setError("");
+    setSavingQr(true);
+    try {
+      const form = new FormData();
+      form.append("payment_note", paymentNote);
+      if (qrFile) form.append("file", qrFile);
+
+      const res = await api<{ has_qr: boolean; payment_note: string }>("/admin/payment-settings", {
+        method: "POST",
+        body: form,
+      });
+      setHasQr(res.has_qr);
+      setQrFile(null);
+      setMsg("Payment QR & note saved to PostgreSQL!");
+      loadPaymentSettings();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to save payment QR");
+    } finally {
+      setSavingQr(false);
+    }
+  };
 
   const handleGrant = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,7 +119,7 @@ export function AdminSubscriptions() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Subscription Management</h1>
-          <p className="page-subtitle">Manually allocate page plans and monitor user page limits</p>
+          <p className="page-subtitle">Manage user page plans and payment QR stored in PostgreSQL</p>
         </div>
         <div className="actions-row">
           <input
@@ -85,6 +136,40 @@ export function AdminSubscriptions() {
 
       {msg && <div className="alert alert-success">{msg}</div>}
       {error && <div className="alert alert-error">{error}</div>}
+
+      {/* Payment QR Upload Card */}
+      <form className="card" style={{ marginBottom: 22 }} onSubmit={handleSaveQr}>
+        <h3 style={{ marginBottom: 10 }}>Payment QR Settings (Stored in PostgreSQL)</h3>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "flex-start" }}>
+          {hasQr && qrPreviewUrl && (
+            <img src={qrPreviewUrl} alt="Current Payment QR" className="qr-image" style={{ width: 130, margin: 0 }} />
+          )}
+          <div style={{ flex: 1, minWidth: 260 }}>
+            <div className="form-group">
+              <label>{hasQr ? "Replace Payment QR Image (.jpg / .png)" : "Upload Payment QR Image (.jpg / .png)"}</label>
+              <input
+                className="input"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setQrFile(e.target.files?.[0] || null)}
+              />
+            </div>
+            <div className="form-group">
+              <label>Payment Instructions Shown Below QR</label>
+              <input
+                className="input"
+                type="text"
+                required
+                value={paymentNote}
+                onChange={(e) => setPaymentNote(e.target.value)}
+              />
+            </div>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={savingQr}>
+              {savingQr ? "Saving..." : "Save Payment QR & Note"}
+            </button>
+          </div>
+        </div>
+      </form>
 
       <div className="table-card">
         <table>

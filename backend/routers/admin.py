@@ -5,6 +5,8 @@ from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from models import PaymentSetting  # add to existing models import
 
 from core.database import get_db
 from core.security import require_admin
@@ -710,3 +712,53 @@ async def grant_user_subscription(
     )
     await db.commit()
     return await get_user_subscription_status(db, user_id, include_history=True)
+
+@router.get("/payment-settings")
+async def get_payment_settings(
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    row = (await db.execute(select(PaymentSetting).limit(1))).scalar_one_or_none()
+    return {
+        "has_qr": bool(row and row.qr_image),
+        "payment_note": row.payment_note
+        if row
+        else "Scan this QR to pay, include your registered Gmail in remarks, then wait for admin activation.",
+    }
+
+
+@router.post("/payment-settings")
+async def update_payment_settings(
+    payment_note: str = Form(...),
+    file: Optional[UploadFile] = File(default=None),
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    row = (await db.execute(select(PaymentSetting).limit(1))).scalar_one_or_none()
+    if not row:
+        row = PaymentSetting(payment_note=payment_note.strip())
+        db.add(row)
+    else:
+        row.payment_note = payment_note.strip()
+
+    if file is not None and file.filename:
+        if file.content_type not in ("image/jpeg", "image/png", "image/webp"):
+            raise HTTPException(status_code=400, detail="Only JPG, PNG, or WEBP QR images are allowed.")
+        content = await file.read()
+        if not content or len(content) > 2 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="QR image must be under 2 MB.")
+        row.qr_image = content
+        row.qr_mime_type = file.content_type
+
+    _log_admin_action(
+        db,
+        admin_id=admin.id,
+        action="UPDATED_PAYMENT_SETTINGS",
+        entity_type="payment_settings",
+        entity_id=1,
+        previous_value=None,
+        new_value="QR updated" if (file and file.filename) else "Note updated",
+        remarks=payment_note.strip()[:200],
+    )
+    await db.commit()
+    return {"has_qr": bool(row.qr_image), "payment_note": row.payment_note}

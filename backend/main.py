@@ -18,6 +18,7 @@ logging.basicConfig(level=logging.INFO)
 settings = get_settings()
 
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
@@ -43,7 +44,7 @@ app = FastAPI(title="PrintLedger API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.FRONTEND_URL],
+    allow_origins=[settings.FRONTEND_URL.rstrip("/")],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

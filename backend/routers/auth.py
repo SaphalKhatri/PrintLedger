@@ -3,7 +3,7 @@ import secrets
 from typing import Optional
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,7 +48,7 @@ async def google_login():
         value=state,
         httponly=True,
         secure=settings.COOKIE_SECURE,
-        samesite="lax",
+        samesite=settings.COOKIE_SAMESITE,
         max_age=600,
         path="/",
     )
@@ -64,16 +64,41 @@ async def google_callback(
     db: AsyncSession = Depends(get_db),
 ):
     settings = get_settings()
+    frontend_url = settings.FRONTEND_URL.rstrip("/")
 
     if error or not code or not state:
-        return RedirectResponse(url=f"{settings.FRONTEND_URL}/login?error=oauth_cancelled", status_code=302)
+        resp = RedirectResponse(url=f"{frontend_url}/login?error=oauth_cancelled", status_code=302)
+        resp.delete_cookie(
+            key=STATE_COOKIE_NAME,
+            path="/",
+            samesite=settings.COOKIE_SAMESITE,
+            secure=settings.COOKIE_SECURE,
+        )
+        return resp
 
     cookie_state = request.cookies.get(STATE_COOKIE_NAME)
     if not cookie_state or not hmac.compare_digest(cookie_state, state):
-        return RedirectResponse(url=f"{settings.FRONTEND_URL}/login?error=invalid_state", status_code=302)
+        resp = RedirectResponse(url=f"{frontend_url}/login?error=invalid_state", status_code=302)
+        resp.delete_cookie(
+            key=STATE_COOKIE_NAME,
+            path="/",
+            samesite=settings.COOKIE_SAMESITE,
+            secure=settings.COOKIE_SECURE,
+        )
+        return resp
 
-    token_data = await exchange_code_for_google_tokens(code)
-    info = await verify_google_id_token(token_data["id_token"])
+    try:
+        token_data = await exchange_code_for_google_tokens(code)
+        info = await verify_google_id_token(token_data["id_token"])
+    except HTTPException:
+        resp = RedirectResponse(url=f"{frontend_url}/login?error=oauth_failed", status_code=302)
+        resp.delete_cookie(
+            key=STATE_COOKIE_NAME,
+            path="/",
+            samesite=settings.COOKIE_SAMESITE,
+            secure=settings.COOKIE_SECURE,
+        )
+        return resp
 
     email = info["email"].lower()
     google_id = info["sub"]
@@ -96,14 +121,19 @@ async def google_callback(
     session_token = create_session_token(user)
     target = "/admin" if user.role == "admin" else "/dashboard"
 
-    response = RedirectResponse(url=f"{settings.FRONTEND_URL}{target}", status_code=302)
-    response.delete_cookie(key=STATE_COOKIE_NAME, path="/")
+    response = RedirectResponse(url=f"{frontend_url}{target}", status_code=302)
+    response.delete_cookie(
+        key=STATE_COOKIE_NAME,
+        path="/",
+        samesite=settings.COOKIE_SAMESITE,
+        secure=settings.COOKIE_SECURE,
+    )
     response.set_cookie(
         key=settings.COOKIE_NAME,
         value=session_token,
         httponly=True,
         secure=settings.COOKIE_SECURE,
-        samesite="lax",
+        samesite=settings.COOKIE_SAMESITE,
         max_age=settings.JWT_EXPIRE_HOURS * 3600,
         path="/",
     )
@@ -121,7 +151,7 @@ async def logout(response: Response):
     response.delete_cookie(
         key=settings.COOKIE_NAME,
         path="/",
-        samesite="lax",
+        samesite=settings.COOKIE_SAMESITE,
         secure=settings.COOKIE_SECURE,
     )
     return {"message": "Logged out"}

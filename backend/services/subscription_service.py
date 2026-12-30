@@ -1,7 +1,8 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models import Document, UserSubscription
+from core.config import get_settings
+from models import Document, PaymentSetting, UserSubscription
 from schemas.subscription import SubscriptionHistoryItem, SubscriptionStatusResponse
 
 
@@ -11,6 +12,8 @@ async def get_user_subscription_status(
     *,
     include_history: bool = False,
 ) -> SubscriptionStatusResponse:
+    settings = get_settings()
+
     total_subscribed = int(
         await db.scalar(
             select(func.coalesce(func.sum(UserSubscription.pages_allocated), 0)).where(
@@ -27,7 +30,6 @@ async def get_user_subscription_status(
         or 0
     )
 
-    # Uses existing Total PDF Pages Submitted from documents table
     pages_used = int(
         await db.scalar(
             select(func.coalesce(func.sum(Document.page_count), 0)).where(
@@ -48,6 +50,10 @@ async def get_user_subscription_status(
     else:
         block_reason = None
 
+    pay_setting = (await db.execute(select(PaymentSetting).limit(1))).scalar_one_or_none()
+    has_qr = bool(pay_setting and pay_setting.qr_image)
+    note = pay_setting.payment_note if pay_setting else settings.PAYMENT_NOTE
+
     history: list[SubscriptionHistoryItem] = []
     if include_history:
         res = await db.execute(
@@ -64,5 +70,7 @@ async def get_user_subscription_status(
         remaining_pages=remaining_pages,
         is_blocked=is_blocked,
         block_reason=block_reason,
+        has_payment_qr=has_qr,
+        payment_note=note,
         history=history,
     )

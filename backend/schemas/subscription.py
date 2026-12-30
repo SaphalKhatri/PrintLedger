@@ -20,6 +20,9 @@ class SubscriptionStatusResponse(BaseModel):
     is_blocked: bool
     block_reason: Optional[str] = None  # "no_subscription" | "limit_reached" | None
     history: List[SubscriptionHistoryItem] = []
+    has_payment_qr: bool = False
+    payment_note: str = ""
+   
 
 
 class SubscriptionGrantRequest(BaseModel):

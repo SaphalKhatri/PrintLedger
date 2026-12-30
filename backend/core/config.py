@@ -1,10 +1,12 @@
 from decimal import Decimal
 from functools import lru_cache
+from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
 
     DATABASE_URL: str
     JWT_SECRET: str
@@ -15,7 +17,8 @@ class Settings(BaseSettings):
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/auth/google/callback"
 
     COOKIE_NAME: str = "printledger_session"
-    COOKIE_SECURE: bool = False
+    COOKIE_SECURE: bool = True
+    COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
 
     ADMIN_EMAIL: str = "khatrisaphal92@gmail.com"
     FRONTEND_URL: str = "http://localhost:5173"

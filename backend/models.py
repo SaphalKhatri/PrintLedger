@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Optional
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text,LargeBinary
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import Boolean  
 from core.database import Base
@@ -133,3 +133,16 @@ class UserSubscription(Base):
     granted_by_admin_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     remarks: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+class PaymentSetting(Base):
+    __tablename__ = "payment_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    qr_image: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
+    qr_mime_type: Mapped[str] = mapped_column(String(100), default="image/jpeg", nullable=False)
+    payment_note: Mapped[str] = mapped_column(
+        Text,
+        default="Scan this QR to pay, include your registered Gmail in remarks, then wait for admin activation.",
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

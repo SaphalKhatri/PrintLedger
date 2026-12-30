@@ -15,6 +15,9 @@
 __pycache__/
 *.py[cod]
 *$py.class
+# for image QR
+backend/uploads/
+uploads/
 
 # Virtual environments
 venv/

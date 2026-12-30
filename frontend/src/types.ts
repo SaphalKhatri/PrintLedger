@@ -173,6 +173,8 @@ export interface SubscriptionStatus {
   remaining_pages: number;
   is_blocked: boolean;
   block_reason: "no_subscription" | "limit_reached" | null;
+  has_payment_qr?: boolean;
+  payment_note?: string;
   history: SubscriptionHistoryItem[];
 }
 
