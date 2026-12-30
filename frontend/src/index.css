@@ -546,3 +546,36 @@ tr:last-child td {
   gap: 18px;
   margin-bottom: 22px;
 }
+/* Subscription Gate Modal & Status Badges */
+.gate-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 9999;
+}
+
+.gate-box {
+  background-color: #ffffff;
+  border-radius: 14px;
+  padding: 28px;
+  width: 100%;
+  max-width: 460px;
+  text-align: center;
+  box-shadow: 0 25px 50px rgba(15, 23, 42, 0.35);
+}
+
+.badge.active {
+  background-color: #d1fae5;
+  color: #065f46;
+}
+
+.badge.limit_reached,
+.badge.no_subscription {
+  background-color: #fee2e2;
+  color: #991b1b;
+}

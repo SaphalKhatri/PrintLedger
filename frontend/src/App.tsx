@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { api } from "./api";
-import type { NotificationList, User } from "./types";
+import { SubscriptionGateModal } from "./components/SubscriptionGateModal";
+import type { NotificationList, SubscriptionStatus, User } from "./types";
 import { AccountSettings } from "./pages/AccountSettings";
 import { AdminAnalytics } from "./pages/AdminAnalytics";
 import { AdminAuditLogs } from "./pages/AdminAuditLogs";
 import { AdminPricing } from "./pages/AdminPricing";
 import { AdminQueue } from "./pages/AdminQueue";
+import { AdminSubscriptions } from "./pages/AdminSubscriptions";
 import { AdminUsers } from "./pages/AdminUsers";
 import { Dashboard } from "./pages/Dashboard";
 import { Documents } from "./pages/Documents";
@@ -21,6 +23,8 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [subscription, setSubscription] = useState<SubscriptionStatus | null>(null);
+  const [checkingSub, setCheckingSub] = useState(false);
 
   const refreshUnread = () => {
     api<NotificationList>("/notifications")
@@ -28,11 +32,22 @@ export default function App() {
       .catch(() => {});
   };
 
+  const refreshSubscription = () => {
+    setCheckingSub(true);
+    api<SubscriptionStatus>("/subscriptions/me")
+      .then(setSubscription)
+      .catch(() => {})
+      .finally(() => setCheckingSub(false));
+  };
+
   useEffect(() => {
     api<User>("/auth/me")
       .then((u) => {
         setUser(u);
         refreshUnread();
+        if (u.role !== "admin") {
+          refreshSubscription();
+        }
       })
       .catch(() => setUser(null))
       .finally(() => setLoading(false));
@@ -44,6 +59,7 @@ export default function App() {
     } finally {
       setUser(null);
       setUnreadCount(0);
+      setSubscription(null);
     }
   };
 
@@ -65,6 +81,7 @@ export default function App() {
               {user.role === "admin" ? (
                 <>
                   <NavLink to="/admin" end className="nav-link admin-link">Print Queue</NavLink>
+                  <NavLink to="/admin/subscriptions" className="nav-link">Subscriptions</NavLink>
                   <NavLink to="/admin/analytics" className="nav-link">Analytics</NavLink>
                   <NavLink to="/admin/users" className="nav-link">Users</NavLink>
                   <NavLink to="/admin/pricing" className="nav-link">Pricing</NavLink>
@@ -97,6 +114,7 @@ export default function App() {
               {user.role === "admin" ? (
                 <>
                   <Route path="/admin" element={<AdminQueue />} />
+                  <Route path="/admin/subscriptions" element={<AdminSubscriptions />} />
                   <Route path="/admin/analytics" element={<AdminAnalytics />} />
                   <Route path="/admin/users" element={<AdminUsers />} />
                   <Route path="/admin/pricing" element={<AdminPricing />} />
@@ -106,8 +124,8 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <Route path="/dashboard" element={<Dashboard />} />
-                  <Route path="/upload" element={<UploadPdf />} />
+                  <Route path="/dashboard" element={<Dashboard subscription={subscription} />} />
+                  <Route path="/upload" element={<UploadPdf onUploaded={refreshSubscription} />} />
                   <Route path="/documents" element={<Documents />} />
                   <Route path="/history" element={<PrintHistory />} />
                   <Route path="/ledger" element={<Ledger />} />
@@ -118,6 +136,15 @@ export default function App() {
               )}
             </Routes>
           </main>
+
+          {user.role !== "admin" && subscription && (
+            <SubscriptionGateModal
+              subscription={subscription}
+              checking={checkingSub}
+              onRefresh={refreshSubscription}
+              onLogout={handleLogout}
+            />
+          )}
         </>
       )}
     </BrowserRouter>

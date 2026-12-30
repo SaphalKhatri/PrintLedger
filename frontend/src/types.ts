@@ -158,3 +158,31 @@ export interface AdminAnalytics {
     actual_cost: string;
   }[];
 }
+
+export interface SubscriptionHistoryItem {
+  id: number;
+  pages_allocated: number;
+  remarks: string | null;
+  created_at: string;
+}
+
+export interface SubscriptionStatus {
+  has_subscription: boolean;
+  total_subscribed_pages: number;
+  pages_used: number;
+  remaining_pages: number;
+  is_blocked: boolean;
+  block_reason: "no_subscription" | "limit_reached" | null;
+  history: SubscriptionHistoryItem[];
+}
+
+export interface AdminUserSubscriptionRow {
+  user_id: number;
+  name: string;
+  email: string;
+  role: string;
+  total_subscribed_pages: number;
+  pages_used: number;
+  remaining_pages: number;
+  status: "no_subscription" | "active" | "limit_reached";
+}

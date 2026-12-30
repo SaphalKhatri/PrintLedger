@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import type { DashboardData } from "../types";
+import type { DashboardData, SubscriptionStatus } from "../types";
 
-export function Dashboard() {
+export function Dashboard({ subscription }: { subscription?: SubscriptionStatus | null }) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState("");
 
@@ -23,7 +23,13 @@ export function Dashboard() {
     { label: "Pages Currently Queued", value: data.total_queued_impressions },
     { label: "Impressions Printed", value: data.total_printed_impressions },
     { label: "Estimated Total Cost", value: `Rs. ${data.estimated_total_cost}` },
-    { label: "Actual Total Cost", value: `Rs. ${data.actual_total_cost}`},
+    { label: "Actual Total Cost", value: `Rs. ${data.actual_total_cost}` },
+    {
+      label: "Subscription Remaining",
+      value: subscription
+        ? `${subscription.remaining_pages} / ${subscription.total_subscribed_pages}`
+        : "-",
+    },
   ];
 
   return (

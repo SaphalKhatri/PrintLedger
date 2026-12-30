@@ -5,7 +5,7 @@ import type { DocumentItem } from "../types";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
-export function UploadPdf() {
+export function UploadPdf({ onUploaded }: { onUploaded?: () => void }) {
   const [dragging, setDragging] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -34,6 +34,7 @@ export function UploadPdf() {
         body: formData,
       });
       setResult(doc);
+      onUploaded?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
     } finally {

@@ -33,6 +33,14 @@ from schemas.document import DocumentResponse
 from schemas.print_job import ConfirmPrintRequest, FailJobRequest, PricingRuleResponse, PrintJobResponse
 from services.report_service import build_jobs_csv, build_summary_pdf
 
+from models import UserSubscription  # add to existing models import
+from schemas.subscription import (
+    AdminUserSubscriptionRow,
+    SubscriptionGrantRequest,
+    SubscriptionStatusResponse,
+)
+from services.subscription_service import get_user_subscription_status
+
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
 
 
@@ -611,3 +619,94 @@ async def export_pdf_report(admin: User = Depends(require_admin), db: AsyncSessi
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="printledger_report.pdf"'},
     )
+
+# --- Subscription Management ---
+@router.get("/subscriptions", response_model=List[AdminUserSubscriptionRow])
+async def list_user_subscriptions(
+    search: Optional[str] = Query(default=None),
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(User).where(User.role == "user").order_by(User.created_at.desc())
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        stmt = stmt.where(User.name.ilike(term) | User.email.ilike(term))
+
+    users = (await db.execute(stmt)).scalars().all()
+    rows: List[AdminUserSubscriptionRow] = []
+    for u in users:
+        sub = await get_user_subscription_status(db, u.id)
+        if not sub.has_subscription:
+            sub_status = "no_subscription"
+        elif sub.is_blocked:
+            sub_status = "limit_reached"
+        else:
+            sub_status = "active"
+
+        rows.append(
+            AdminUserSubscriptionRow(
+                user_id=u.id,
+                name=u.name,
+                email=u.email,
+                role=u.role,
+                total_subscribed_pages=sub.total_subscribed_pages,
+                pages_used=sub.pages_used,
+                remaining_pages=sub.remaining_pages,
+                status=sub_status,
+            )
+        )
+    return rows
+
+
+@router.get("/subscriptions/{user_id}", response_model=SubscriptionStatusResponse)
+async def get_user_subscription_detail(
+    user_id: int,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    target = await db.get(User, user_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found.")
+    return await get_user_subscription_status(db, user_id, include_history=True)
+
+
+@router.post("/subscriptions/{user_id}/grant", response_model=SubscriptionStatusResponse)
+async def grant_user_subscription(
+    user_id: int,
+    data: SubscriptionGrantRequest,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    target = await db.get(User, user_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    prev = await get_user_subscription_status(db, user_id)
+
+    db.add(
+        UserSubscription(
+            user_id=user_id,
+            pages_allocated=data.pages_allocated,
+            granted_by_admin_id=admin.id,
+            remarks=data.remarks,
+        )
+    )
+    _log_admin_action(
+        db,
+        admin_id=admin.id,
+        action="GRANTED_SUBSCRIPTION",
+        entity_type="user",
+        entity_id=user_id,
+        previous_value=f"{prev.total_subscribed_pages} pages",
+        new_value=f"{prev.total_subscribed_pages + data.pages_allocated} pages (+{data.pages_allocated})",
+        remarks=data.remarks,
+    )
+    db.add(
+        Notification(
+            user_id=user_id,
+            title="Subscription Updated",
+            message=f"Administrator added {data.pages_allocated} pages to your subscription plan.",
+        )
+    )
+    await db.commit()
+    return await get_user_subscription_status(db, user_id, include_history=True)

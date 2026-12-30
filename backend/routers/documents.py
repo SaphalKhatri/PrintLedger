@@ -14,6 +14,7 @@ from core.security import get_current_user
 from models import Document, LedgerEntry, User,Notification
 from schemas.document import DocumentResponse
 from services.pdf_service import scan_and_validate_pdf
+from services.subscription_service import get_user_subscription_status
 
 router = APIRouter(prefix="/api/documents", tags=["Documents"])
 
@@ -34,6 +35,23 @@ async def upload_pdf(
 
     content = await file.read()
     scan = await asyncio.to_thread(scan_and_validate_pdf, content)
+
+    #for subscription model
+    if user.role != "admin":
+        sub = await get_user_subscription_status(db, user.id)
+        if sub.is_blocked:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your subscription is inactive or finished. Please buy a new subscription from the administrator.",
+            )
+        if sub.pages_used + scan.page_count > sub.total_subscribed_pages:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    f"This PDF has {scan.page_count} pages, but you only have "
+                    f"{sub.remaining_pages} subscription pages remaining."
+                ),
+            )
 
     dup_res = await db.execute(
         select(Document.id).where(Document.user_id == user.id, Document.file_hash == scan.file_hash)

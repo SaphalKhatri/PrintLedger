@@ -12,7 +12,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from core.database import AsyncSessionLocal
 from models import PricingRule
-from routers import admin, auth, documents, ledger, notifications, print_jobs
+from routers import admin, auth, documents, ledger, notifications, print_jobs,subscriptions
 
 logging.basicConfig(level=logging.INFO)
 settings = get_settings()
@@ -55,6 +55,7 @@ app.include_router(print_jobs.router)
 app.include_router(ledger.router)
 app.include_router(admin.router)
 app.include_router(notifications.router)
+app.include_router(subscriptions.router)
 
 
 @app.get("/api/health")
