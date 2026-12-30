@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Optional
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text,LargeBinary
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import Boolean  
+
 from core.database import Base
 
 
@@ -29,6 +29,7 @@ class Document(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     original_filename: Mapped[str] = mapped_column(String, nullable=False)
     storage_path: Mapped[str] = mapped_column(String, nullable=False)
+    file_data: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
     file_size: Mapped[int] = mapped_column(Integer, nullable=False)
     page_count: Mapped[int] = mapped_column(Integer, nullable=False)
     paper_size: Mapped[str] = mapped_column(String, default="A4", nullable=False)
@@ -63,20 +64,6 @@ class PrintJob(Base):
     document: Mapped["Document"] = relationship()
 
 
-class LedgerEntry(Base):
-    __tablename__ = "ledger_entries"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    print_job_id: Mapped[Optional[int]] = mapped_column(ForeignKey("print_jobs.id", ondelete="SET NULL"), nullable=True)
-    entry_type: Mapped[str] = mapped_column(String, nullable=False)
-    impressions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"), nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-
-
-
 class PrintJobProgress(Base):
     __tablename__ = "print_job_progress"
 
@@ -92,11 +79,25 @@ class PricingRule(Base):
     __tablename__ = "pricing_rules"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    color_mode: Mapped[str] = mapped_column(String, nullable=False)   # bw or color
-    duplex_mode: Mapped[str] = mapped_column(String, nullable=False)  # single or double
+    color_mode: Mapped[str] = mapped_column(String, nullable=False)
+    duplex_mode: Mapped[str] = mapped_column(String, nullable=False)
     price_per_impression: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LedgerEntry(Base):
+    __tablename__ = "ledger_entries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    print_job_id: Mapped[Optional[int]] = mapped_column(ForeignKey("print_jobs.id", ondelete="SET NULL"), nullable=True)
+    entry_type: Mapped[str] = mapped_column(String, nullable=False)
+    impressions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0.00"), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
 
 class Notification(Base):
     __tablename__ = "notifications"
@@ -124,6 +125,7 @@ class AuditLog(Base):
 
     administrator: Mapped["User"] = relationship()
 
+
 class UserSubscription(Base):
     __tablename__ = "user_subscriptions"
 
@@ -133,6 +135,7 @@ class UserSubscription(Base):
     granted_by_admin_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     remarks: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
 
 class PaymentSetting(Base):
     __tablename__ = "payment_settings"
@@ -146,20 +149,3 @@ class PaymentSetting(Base):
         nullable=False,
     )
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
-
-class Document(Base):
-    __tablename__ = "documents"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    original_filename: Mapped[str] = mapped_column(String, nullable=False)
-    storage_path: Mapped[str] = mapped_column(String, nullable=False)
-    file_data: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)  # <-- ADD THIS
-    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
-    page_count: Mapped[int] = mapped_column(Integer, nullable=False)
-    paper_size: Mapped[str] = mapped_column(String, default="A4", nullable=False)
-    orientation: Mapped[str] = mapped_column(String, nullable=False)
-    file_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-
-    user: Mapped["User"] = relationship()
