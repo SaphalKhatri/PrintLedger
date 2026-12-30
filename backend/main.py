@@ -9,22 +9,24 @@ from core.database import Base, engine, test_connection
 import models  # noqa: F401 - registers all tables in Base.metadata
 from routers import admin, auth, documents, ledger, print_jobs
 from decimal import Decimal
-from sqlalchemy import select
+from sqlalchemy import select,text
 from core.database import AsyncSessionLocal
 from models import PricingRule
 from routers import admin, auth, documents, ledger, notifications, print_jobs,subscriptions
+
 
 logging.basicConfig(level=logging.INFO)
 settings = get_settings()
 
 
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
     await test_connection()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(text("ALTER TABLE documents ADD COLUMN IF NOT EXISTS file_data BYTEA"))
 
     async with AsyncSessionLocal() as db:
         existing = await db.scalar(select(PricingRule.id).limit(1))
@@ -36,6 +38,7 @@ async def lifespan(app: FastAPI):
                 PricingRule(color_mode="color", duplex_mode="double", price_per_impression=settings.COLOR_PRICE, is_active=True),
             ])
             await db.commit()
+
     yield
     await engine.dispose()
 

@@ -4,24 +4,18 @@ import os
 from typing import List
 import uuid
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.config import get_settings
 from core.database import get_db
 from core.security import get_current_user
-from models import Document, LedgerEntry, User,Notification
+from models import Document, LedgerEntry, Notification, User
 from schemas.document import DocumentResponse
 from services.pdf_service import scan_and_validate_pdf
 from services.subscription_service import get_user_subscription_status
 
 router = APIRouter(prefix="/api/documents", tags=["Documents"])
-
-
-def _write_file(path: str, content: bytes) -> None:
-    with open(path, "wb") as f:
-        f.write(content)
 
 
 @router.post("/upload", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
@@ -36,7 +30,6 @@ async def upload_pdf(
     content = await file.read()
     scan = await asyncio.to_thread(scan_and_validate_pdf, content)
 
-    #for subscription model
     if user.role != "admin":
         sub = await get_user_subscription_status(db, user.id)
         if sub.is_blocked:
@@ -58,15 +51,11 @@ async def upload_pdf(
     )
     is_duplicate = dup_res.scalar_one_or_none() is not None
 
-    settings = get_settings()
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-    storage_path = os.path.join(settings.UPLOAD_DIR, f"{uuid.uuid4().hex}.pdf")
-    await asyncio.to_thread(_write_file, storage_path, content)
-
     doc = Document(
         user_id=user.id,
         original_filename=file.filename,
-        storage_path=storage_path,
+        storage_path=f"db://{uuid.uuid4().hex}.pdf",
+        file_data=content,
         file_size=len(content),
         page_count=scan.page_count,
         paper_size=scan.paper_size,
@@ -86,12 +75,12 @@ async def upload_pdf(
         )
     )
     db.add(
-    Notification(
-        user_id=user.id,
-        title="PDF Uploaded",
-        message=f"'{file.filename}' ({scan.page_count} A4 pages) passed validation.",
+        Notification(
+            user_id=user.id,
+            title="PDF Uploaded",
+            message=f"'{file.filename}' ({scan.page_count} A4 pages) passed validation.",
+        )
     )
-)
     await db.commit()
     await db.refresh(doc)
 
@@ -115,6 +104,16 @@ async def download_pdf(doc_id: int, user: User = Depends(get_current_user), db: 
         raise HTTPException(status_code=404, detail="Document not found.")
     if doc.user_id != user.id and user.role != "admin":
         raise HTTPException(status_code=403, detail="Access denied.")
-    if not os.path.exists(doc.storage_path):
-        raise HTTPException(status_code=404, detail="PDF file missing on disk.")
-    return FileResponse(doc.storage_path, media_type="application/pdf", filename=doc.original_filename)
+
+    if doc.file_data:
+        safe_name = doc.original_filename.replace('"', "")
+        return Response(
+            content=doc.file_data,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{safe_name}"'},
+        )
+
+    if doc.storage_path and os.path.exists(doc.storage_path):
+        return FileResponse(doc.storage_path, media_type="application/pdf", filename=doc.original_filename)
+
+    raise HTTPException(status_code=404, detail="PDF file not found.")
