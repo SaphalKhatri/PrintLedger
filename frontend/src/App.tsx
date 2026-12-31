@@ -76,7 +76,7 @@ export default function App() {
         <>
           <nav className="navbar no-print">
             <div className="nav-links">
-              <span className="brand">PrintLedger</span>
+              <span className="brand">Print-GAR</span>
 
               {user.role === "admin" ? (
                 <>
