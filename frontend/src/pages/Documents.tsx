@@ -32,9 +32,27 @@ function previewSelectedCount(spec: string, totalPages: number): number | string
   return pages.size > 0 ? pages.size : "Select at least 1 page";
 }
 
+function getDocumentActionState(docId: number, jobs: PrintJob[]): { disabled: boolean; label: string } {
+  const docJobs = jobs.filter((j) => j.document_id === docId);
+  if (docJobs.some((j) => j.status === "completed")) {
+    return { disabled: true, label: "Already Printed" };
+  }
+  if (docJobs.some((j) => j.status === "printing")) {
+    return { disabled: true, label: "Printing..." };
+  }
+  if (docJobs.some((j) => j.status === "partially_printed")) {
+    return { disabled: true, label: "Partially Printed" };
+  }
+  if (docJobs.some((j) => j.status === "queued")) {
+    return { disabled: true, label: "In Queue" };
+  }
+  return { disabled: false, label: "Print Request" };
+}
+
 export function Documents() {
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [pricing, setPricing] = useState<PricingRule[]>([]);
+  const [jobs, setJobs] = useState<PrintJob[]>([]);
   const [viewDoc, setViewDoc] = useState<{ id: number; name: string } | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<DocumentItem | null>(null);
   const [copies, setCopies] = useState(1);
@@ -50,10 +68,12 @@ export function Documents() {
     Promise.all([
       api<DocumentItem[]>("/documents"),
       api<PricingRule[]>("/pricing"),
+      api<PrintJob[]>("/print-jobs"),
     ])
-      .then(([d, p]) => {
+      .then(([d, p, j]) => {
         setDocs(d);
         setPricing(p);
+        setJobs(j);
       })
       .catch((e) => setErr(e.message));
   }, []);
@@ -82,6 +102,7 @@ export function Documents() {
           print_instructions: instructions || null,
         }),
       });
+      setJobs((prev) => [job, ...prev]);
       setMsg(
         `Print Job #${job.id} queued! (${job.requested_impressions} impressions, Estimated Cost: Rs. ${job.estimated_cost})`
       );
@@ -123,44 +144,48 @@ export function Documents() {
                 <td colSpan={6} className="empty-cell">No documents uploaded yet.</td>
               </tr>
             ) : (
-              docs.map((d) => (
-                <tr key={d.id}>
-                  <td><strong>{d.original_filename}</strong></td>
-                  <td>{d.page_count}</td>
-                  <td>{d.paper_size}</td>
-                  <td style={{ textTransform: "capitalize" }}>{d.orientation}</td>
-                  <td>{(d.file_size / (1024 * 1024)).toFixed(2)} MB</td>
-                  <td>
-                    <div className="actions-row">
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setViewDoc({ id: d.id, name: d.original_filename })}
-                      >
-                        View
-                      </button>
-                      <button
-                        className="btn btn-primary btn-sm"
-                        onClick={() => {
-                          setSelectedDoc(d);
-                          setCopies(1);
-                          setColorMode("bw");
-                          setDuplexMode("single");
-                          setSelectedPages("all");
-                          setInstructions("");
-                        }}
-                      >
-                        Print Request
-                      </button>
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => downloadPdf(d.id, d.original_filename).catch((e) => setErr(e.message))}
-                      >
-                        Download
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+              docs.map((d) => {
+                const action = getDocumentActionState(d.id, jobs);
+                return (
+                  <tr key={d.id}>
+                    <td><strong>{d.original_filename}</strong></td>
+                    <td>{d.page_count}</td>
+                    <td>{d.paper_size}</td>
+                    <td style={{ textTransform: "capitalize" }}>{d.orientation}</td>
+                    <td>{(d.file_size / (1024 * 1024)).toFixed(2)} MB</td>
+                    <td>
+                      <div className="actions-row">
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setViewDoc({ id: d.id, name: d.original_filename })}
+                        >
+                          View
+                        </button>
+                        <button
+                          className={`btn btn-sm ${action.disabled ? "btn-disabled" : "btn-primary"}`}
+                          disabled={action.disabled}
+                          onClick={() => {
+                            setSelectedDoc(d);
+                            setCopies(1);
+                            setColorMode("bw");
+                            setDuplexMode("single");
+                            setSelectedPages("all");
+                            setInstructions("");
+                          }}
+                        >
+                          {action.label}
+                        </button>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => downloadPdf(d.id, d.original_filename).catch((e) => setErr(e.message))}
+                        >
+                          Download
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

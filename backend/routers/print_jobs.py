@@ -78,6 +78,21 @@ async def create_print_job(
     if not doc or doc.user_id != user.id:
         raise HTTPException(status_code=404, detail="Document not found.")
 
+    existing_job_id = await db.scalar(
+        select(PrintJob.id)
+        .where(
+            PrintJob.document_id == doc.id,
+            PrintJob.status.in_(["queued", "printing", "partially_printed", "completed"]),
+        )
+        .limit(1)
+    )
+    if existing_job_id is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="This document is already queued or printed. Upload a new copy to print again.",
+        )
+
+
     selected_count = count_selected_pages(data.selected_pages, doc.page_count)
     requested_impressions = selected_count * data.copies
     rate = await get_unit_price(db, data.color_mode, data.duplex_mode)
