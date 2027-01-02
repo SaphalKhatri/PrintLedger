@@ -25,11 +25,11 @@ async def send_print_completed_email(
     params: resend.Emails.SendParams = {
         "from": settings.EMAIL_FROM,
         "to": [to_email],
-        "subject": f"PrintGAR: '{filename}' (Job #{job_id}) has been printed!",
+        "subject": f"PrintGAR: '{filename}'  has been printed!",
         "html": (
             f"<h2>Your document has been printed!</h2>"
             f"<p>Hi {user_name},</p>"
-            f"<p>Your print request <strong>#{job_id}</strong> for "
+            f"<p>Your print request for "
             f"<strong>{filename}</strong> is now complete.</p>"
             f"<ul>"
             f"<li><strong>Printed Impressions:</strong> {printed_impressions}</li>"
