@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from models import PaymentSetting  # add to existing models import
-
+from services.email_service import send_print_completed_email
 from core.database import get_db
 from core.security import require_admin
 from models import (
@@ -236,7 +236,19 @@ async def confirm_printing(
 
     await db.commit()
     await db.refresh(job)
+    
+    if job.status == "completed":
+        await send_print_completed_email(
+            to_email=job.user.email,
+            user_name=job.user.name,
+            filename=job.document.original_filename,
+            job_id=job.id,
+            printed_impressions=job.printed_impressions,
+            actual_cost=str(job.actual_cost),
+        )
+
     return serialize_job(job, job.document, job.user)
+    
 
 
 @router.post("/jobs/{job_id}/return-to-queue", response_model=PrintJobResponse)
