@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from models import PaymentSetting  # add to existing models import
 from services.email_service import send_print_completed_email
 from core.database import get_db
+from services.email_service import send_print_completed_email, send_subscription_enabled_email
 from core.security import require_admin
 from models import (
     AuditLog,
@@ -723,7 +724,19 @@ async def grant_user_subscription(
         )
     )
     await db.commit()
-    return await get_user_subscription_status(db, user_id, include_history=True)
+    updated = await get_user_subscription_status(db, user_id, include_history=True)
+
+    await send_subscription_enabled_email(
+        to_email=target.email,
+        user_name=target.name,
+        pages_added=data.pages_allocated,
+        remaining_pages=updated.remaining_pages,
+        is_first_activation=not prev.has_subscription,
+        remarks=data.remarks,
+    )
+
+    return updated
+    #return await get_user_subscription_status(db, user_id, include_history=True)
 
 @router.get("/payment-settings")
 async def get_payment_settings(
